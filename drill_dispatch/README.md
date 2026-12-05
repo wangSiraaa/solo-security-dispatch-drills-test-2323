@@ -10,8 +10,11 @@
 # 端到端演练（38 条断言，覆盖题面全部场景）
 python3 drill_dispatch/demo.py
 
-# 安全不变量单元测试
-python3 -m unittest drill_dispatch.tests.test_safety -v
+# 展教组接手已归还器材的端到端演练（30 条断言）
+python3 drill_dispatch/exhibit_demo.py
+
+# 安全不变量单元测试（8 项发件安全 + 17 项展教规则）
+python3 -m unittest discover -s drill_dispatch/tests -v
 
 # 验收员 CLI
 python3 -m drill_dispatch.cli --root drill_dispatch/runtime counters
@@ -21,7 +24,51 @@ python3 -m drill_dispatch.cli --root drill_dispatch/runtime job drill_dispatch/r
 python3 -m drill_dispatch.cli --root drill_dispatch/runtime verify-chain drill_dispatch/runtime/prod/jobs JOB-P3
 python3 -m drill_dispatch.cli --root drill_dispatch/runtime set-fault <job> take timeout-once
 python3 -m drill_dispatch.cli --root drill_dispatch/runtime evidence
+# 展教查询：实物履历 / 筹备清单 / 台面实录与欠办
+python3 -m drill_dispatch.cli --root drill_dispatch/runtime provenance ITEM-A
+python3 -m drill_dispatch.cli --root drill_dispatch/runtime prep-item ITEM-A
+python3 -m drill_dispatch.cli --root drill_dispatch/runtime prep-order <准备单号>
+python3 -m drill_dispatch.cli --root drill_dispatch/runtime booth
 ```
+
+## 展教子系统（exhibit/）
+
+展教组从合成保管柜接手**已经归还**的器材，全程只读正式域回条，
+展教自己的账本写在 `runtime/exhibit/`，正式柜零写入。
+
+- **同件两趟回柜认哪趟**：`ProvenanceReader` 重放正式柜台账，
+  ITEM-A 的序列是 take-1 / return-3 / take-4 / return-5；
+  开箱只能引用**最近一次有效回柜** `return-000005`。较早的
+  `return-000003` 与 evidence/ 里的旧领物条仍可查，但同号旧回条
+  不能补当前归还的证；演练域回条在正式域查无此号，引用即拒绝。
+- **复检覆盖**：较晚作业 JOB-P3 的领物条只引用它自己那趟的
+  `reinspect-1-check-000003`（与 `reinspection_follows_job.py` 同事实）。
+  部件边界为外壳 SHELL / 里扣 LINER；窗口内可登记**仅涉及里扣**的
+  复检修订，外壳未被触及，旧验仍有依据。
+- **封标变化与准备单**：封标换发逐笔入哈希链。准备单支持
+  一体陈列（integral，外壳+里扣组成一个实装）与按部件签装
+  （by_part，如独立展示外壳）。按部件签装可继承部件各自有效验条；
+  一体陈列属重新组合，对不上本次实际封标/部件边界时**必须实测确认**
+  才能挂出，不能从各自合格直接继承整件合格。
+- **台面规则**：预约、实际开箱、收回只走 `ExhibitService` 同一入口，
+  且必须挂在 READY_TO_HANG 的准备单上、观看部位不得越批准边界；
+  馆员口头授权没有任何登记入口（fail-closed）；仅取消场次的授权
+  只把预约置 CANCELLED，不能开箱。
+- **唯一透明罩**：罩一旦罩上即服务到该场散场；时段重叠的后一场
+  拿不到罩，记为欠办，散场释放后可凭同一入口补办。
+- **依据失效与复办**：撤回真实归还链的关键事实后，当前实物履历与
+  在办准备单一律失效；正式域其余来件保留，重新接手后开**新单**复办，
+  旧准备单号不可复用。
+
+### 展教模块
+
+| 文件 | 职责 |
+| --- | --- |
+| `exhibit/provenance.py` | 只读正式柜/复检站，重建取回循环、最近有效回柜与复检部件覆盖 |
+| `exhibit/prep.py` | 筹备台：履历建档、封标变化、部件级复检修订、准备单与挂出决定（哈希链） |
+| `exhibit/booth.py` | 展教岗：预约受理、开箱/收回、透明罩与独立支架占用、欠办与回柜回查（哈希链） |
+| `tests/test_exhibit.py` | 17 项展教安全不变量测试 |
+| `exhibit_demo.py` | 30 条断言的可重放展教端到端演练 |
 
 ## 架构决策（题面二选一的取舍）
 

@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+# 展教演练的可重放输出（由 exhibit_demo.py 生成，可随时重建）
+drill_dispatch/runtime/exhibit/

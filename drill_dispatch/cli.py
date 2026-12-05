@@ -59,6 +59,17 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("evidence", help="核验封存证据哈希清单")
 
     p_count = sub.add_parser("counters", help="正式/演练柜计数对照")
+
+    p_prov = sub.add_parser("provenance", help="查单件教具的实物履历依据")
+    p_prov.add_argument("item_id")
+
+    p_prep = sub.add_parser("prep-item", help="查筹备台实物履历视图")
+    p_prep.add_argument("item_id")
+
+    p_order = sub.add_parser("prep-order", help="查准备单状态")
+    p_order.add_argument("order_id")
+
+    sub.add_parser("booth", help="展教岗台面：预约/场次/回柜/欠办总览")
     args = parser.parse_args(argv)
 
     if args.cmd == "cabinets":
@@ -80,6 +91,29 @@ def main(argv: list[str] | None = None) -> int:
         _print({"evidence_sound": not problems, "problems": problems})
     elif args.cmd == "counters":
         _print(DrillMaster(args.root).counter_snapshot())
+    elif args.cmd == "provenance":
+        from .exhibit.provenance import ProvenanceReader
+        reader = ProvenanceReader(args.root)
+        _print({
+            "cycle": reader.item_cycle(args.item_id),
+            "reinspection": reader.reinspection_coverage(args.item_id),
+        })
+    elif args.cmd == "prep-item":
+        from .exhibit.prep import PrepDesk
+        _print(PrepDesk(args.root).item_view(args.item_id))
+    elif args.cmd == "prep-order":
+        from .exhibit.prep import PrepDesk
+        _print(PrepDesk(args.root).prep_order(args.order_id))
+    elif args.cmd == "booth":
+        from .exhibit.booth import ExhibitService
+        from .exhibit.prep import PrepDesk
+        svc = ExhibitService(args.root, PrepDesk(args.root))
+        _print({
+            "actions": svc.actions(),
+            "pending": svc.pending_reservations(),
+            "returned": svc.returned_items(),
+            "chain_problems": svc.verify(),
+        })
     return 0
 
 
